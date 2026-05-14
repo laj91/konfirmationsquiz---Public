@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Quiz Host 🎉</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;900&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --pink:   #FF6B9D;
+      --purple: #C77DFF;
+      --yellow: #FFE66D;
+      --teal:   #4ECDC4;
+      --dark:   #1a1a2e;
+      --card:   #16213e;
+      --A: #FF6B6B;
+      --B: #4ECDC4;
+      --C: #FFE66D;
+      --D: #A8E6CF;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: var(--dark);
+      color: #fff;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Stars background */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at 20% 50%, #16213e 0%, #0f0e17 100%);
+      z-index: -2;
+    }
+
+    .stars {
+      position: fixed; inset: 0; z-index: -1;
+      background-image:
+        radial-gradient(1px 1px at 10% 20%, rgba(255,255,255,.6) 0%, transparent 100%),
+        radial-gradient(1px 1px at 80% 10%, rgba(255,255,255,.5) 0%, transparent 100%),
+        radial-gradient(1.5px 1.5px at 50% 80%, rgba(255,255,255,.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 30% 60%, rgba(255,255,255,.5) 0%, transparent 100%),
+        radial-gradient(1px 1px at 70% 40%, rgba(255,255,255,.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 90% 70%, rgba(255,255,255,.6) 0%, transparent 100%),
+        radial-gradient(1px 1px at 5%  90%, rgba(255,255,255,.3) 0%, transparent 100%),
+        radial-gradient(1px 1px at 60% 55%, rgba(255,255,255,.5) 0%, transparent 100%);
+    }
+
+    h1 { font-family: 'Fredoka One', cursive; }
+
+    /* ── LOBBY ── */
+    #screen-lobby {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 100vh; gap: 2rem; text-align: center; padding: 2rem;
+    }
+    .lobby-title {
+      font-size: clamp(2.5rem, 6vw, 5rem);
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { filter: drop-shadow(0 0 10px rgba(255,107,157,.4)); }
+      50%      { filter: drop-shadow(0 0 30px rgba(199,125,255,.7)); }
+    }
+    .join-url {
+      background: var(--card);
+      border: 2px solid var(--purple);
+      border-radius: 1rem;
+      padding: 1.2rem 2.5rem;
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: var(--yellow);
+      letter-spacing: .05em;
+    }
+    .player-counter {
+      font-size: 1.1rem; color: rgba(255,255,255,.7);
+    }
+    .player-counter span {
+      font-size: 2rem; font-weight: 900; color: var(--teal);
+    }
+    .player-chips {
+      display: flex; flex-wrap: wrap; gap: .5rem;
+      justify-content: center; max-width: 700px; min-height: 60px;
+    }
+    .chip {
+      background: linear-gradient(135deg, var(--purple), var(--pink));
+      border-radius: 2rem; padding: .35rem 1rem;
+      font-size: .85rem; font-weight: 700;
+      animation: popIn .3s cubic-bezier(.34,1.56,.64,1);
+    }
+    @keyframes popIn {
+      from { transform: scale(0); opacity: 0; }
+      to   { transform: scale(1); opacity: 1; }
+    }
+    .btn-start {
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      border: none; border-radius: 3rem;
+      padding: 1rem 3rem; font-size: 1.3rem;
+      font-family: 'Fredoka One', cursive;
+      color: #fff; cursor: pointer;
+      box-shadow: 0 8px 30px rgba(255,107,157,.4);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .btn-start:hover { transform: translateY(-3px); box-shadow: 0 12px 40px rgba(255,107,157,.6); }
+    .btn-start:active { transform: translateY(0); }
+
+    /* ── QUESTION ── */
+    #screen-question {
+      display: none; height: 100vh;
+      flex-direction: column; padding: 1.5rem 2rem; gap: 1rem;
+    }
+    .q-header {
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .q-number { font-size: .9rem; color: rgba(255,255,255,.5); }
+    .answer-progress {
+      font-size: .95rem; color: var(--teal); font-weight: 700;
+    }
+    .answer-timer {
+      font-size: .95rem;
+      font-weight: 900;
+      color: var(--yellow);
+      min-width: 8rem;
+      text-align: right;
+    }
+    .stage-meta {
+      text-align: center;
+      font-size: .95rem;
+      color: rgba(255,255,255,.7);
+      min-height: 1.2rem;
+    }
+    .q-text {
+      font-size: clamp(1.4rem, 3vw, 2.4rem);
+      font-family: 'Fredoka One', cursive;
+      text-align: center;
+      background: var(--card);
+      border-radius: 1.2rem;
+      padding: 1.2rem 2rem;
+      line-height: 1.3;
+      border: 2px solid rgba(255,255,255,.08);
+      flex-shrink: 0;
+    }
+    .q-image-wrap {
+      display: flex; justify-content: center;
+      flex: 1; min-height: 0;
+    }
+    .q-image-wrap img {
+      max-height: 100%; max-width: 100%;
+      border-radius: 1rem;
+      object-fit: contain;
+    }
+    .q-image-wrap video {
+      max-height: 100%; max-width: 100%;
+      border-radius: 1rem;
+      object-fit: contain;
+      background: rgba(0,0,0,.25);
+    }
+    .answers-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .8rem;
+    }
+    .answer-card {
+      border-radius: 1rem;
+      padding: 1rem 1.2rem;
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex; align-items: center; gap: .7rem;
+      transition: transform .2s;
+      cursor: default;
+    }
+    .answer-card .shape { font-size: 1.4rem; }
+    .answer-card.A { background: var(--A); }
+    .answer-card.B { background: var(--B); color: #1a1a2e; }
+    .answer-card.C { background: var(--C); color: #1a1a2e; }
+    .answer-card.D { background: var(--D); color: #1a1a2e; }
+
+    .answer-card.revealed-correct {
+      outline: 4px solid #fff;
+      transform: scale(1.03);
+      box-shadow: 0 0 30px rgba(255,255,255,.4);
+    }
+    .answer-card.revealed-wrong { opacity: .35; }
+
+    .bar-wrap {
+      position: absolute; bottom: .4rem; right: .6rem;
+      font-size: .8rem; font-weight: 900; opacity: .9;
+    }
+
+    .btn-next {
+      background: linear-gradient(135deg, var(--teal), #2ecc71);
+      border: none; border-radius: 2rem;
+      padding: .9rem 2.5rem; font-size: 1.1rem;
+      font-family: 'Fredoka One', cursive;
+      color: #1a1a2e; cursor: pointer;
+      align-self: center;
+      box-shadow: 0 6px 20px rgba(78,205,196,.4);
+      transition: transform .15s;
+    }
+    .btn-next:hover { transform: translateY(-2px); }
+
+    .correct-players {
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 1rem;
+      padding: .9rem 1rem;
+      max-height: 180px;
+      overflow-y: auto;
+      display: none;
+      flex-direction: column;
+      gap: .45rem;
+    }
+    .round-summary-block {
+      display: flex;
+      flex-direction: column;
+      gap: .45rem;
+    }
+    .correct-players-title {
+      font-weight: 900;
+      color: var(--yellow);
+      font-size: .95rem;
+    }
+    .correct-player-row {
+      display: flex;
+      gap: .8rem;
+      align-items: center;
+      background: rgba(255,255,255,.06);
+      border-radius: .7rem;
+      padding: .45rem .7rem;
+      font-size: .9rem;
+    }
+    .correct-player-rank {
+      width: 2.2rem;
+      font-weight: 900;
+      color: var(--teal);
+    }
+    .correct-player-name {
+      flex: 1;
+      font-weight: 700;
+    }
+    .correct-player-score {
+      color: var(--yellow);
+      font-weight: 900;
+    }
+
+    /* ── LEADERBOARD ── */
+    #screen-leaderboard {
+      display: none; flex-direction: column;
+      align-items: center; height: 100vh;
+      padding: 2rem; gap: 1.2rem;
+    }
+    .lb-title {
+      font-size: 2.2rem;
+      background: linear-gradient(135deg, var(--yellow), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .lb-list { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: .6rem; }
+    .lb-row {
+      display: flex; align-items: center; gap: 1rem;
+      background: var(--card); border-radius: .9rem;
+      padding: .8rem 1.2rem;
+      border: 1px solid rgba(255,255,255,.06);
+      animation: slideIn .4s ease both;
+      will-change: transform, opacity;
+    }
+    .lb-row:nth-child(1) { border-color: gold; }
+    .lb-row:nth-child(2) { border-color: silver; }
+    .lb-row:nth-child(3) { border-color: #cd7f32; }
+    @keyframes slideIn {
+      from { transform: translateX(-40px); opacity: 0; }
+      to   { transform: translateX(0);     opacity: 1; }
+    }
+    .lb-rank { font-size: 1.3rem; width: 2rem; text-align: center; }
+    .lb-name { flex: 1; font-weight: 700; font-size: 1.05rem; }
+    .lb-score { font-family: 'Fredoka One', cursive; font-size: 1.2rem; color: var(--yellow); }
+
+    /* ── FINAL ── */
+    #screen-final {
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100vh; gap: 1.5rem; text-align: center; padding: 2rem;
+    }
+    .confetti-text {
+      font-size: clamp(2rem, 5vw, 4rem);
+      animation: rainbow 2s linear infinite;
+    }
+    @keyframes rainbow {
+      0%   { color: var(--pink); }
+      25%  { color: var(--yellow); }
+      50%  { color: var(--teal); }
+      75%  { color: var(--purple); }
+      100% { color: var(--pink); }
+    }
+    .winner-card {
+      background: linear-gradient(135deg, #FFD700, #FFA500);
+      border-radius: 1.5rem; padding: 1.5rem 3rem;
+      color: #1a1a2e;
+    }
+    .winner-card .winner-label { font-size: .9rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+    .winner-card .winner-name { font-family: 'Fredoka One', cursive; font-size: 2.5rem; }
+    .winner-card .winner-score { font-size: 1rem; font-weight: 700; opacity: .8; }
+
+    .hidden { display: none !important; }
+    .flex { display: flex !important; }
+
+    /* ── STATIC LEADERBOARD LAYOUT ── */
+    #screen-leaderboard {
+      overflow-y: auto;
+      justify-content: flex-start;
+    }
+    .cv-header {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+      max-width: 1240px;
+    }
+    .cv-title {
+      font-family: 'Fredoka One', cursive; font-size: 1.9rem;
+      background: linear-gradient(135deg, var(--yellow), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .leaderboard-layout {
+      width: 100%;
+      max-width: 1240px;
+      display: grid;
+      grid-template-columns: minmax(260px, 320px) minmax(420px, 1fr) minmax(260px, 320px);
+      grid-template-areas:
+        'overall spotlight round'
+        'achievements achievements achievements';
+      gap: 1rem;
+      align-items: start;
+    }
+    .leaderboard-panel {
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 1.1rem;
+      padding: 1rem;
+      box-shadow: 0 10px 28px rgba(0,0,0,.2);
+      min-height: 0;
+    }
+    .leaderboard-panel.overall-panel {
+      grid-area: overall;
+    }
+    .leaderboard-panel.round-panel {
+      grid-area: round;
+    }
+    .leaderboard-panel.achievements-panel {
+      grid-area: achievements;
+    }
+    .leaderboard-panel-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.05rem;
+      color: rgba(255,255,255,.75);
+      text-align: center;
+      margin-bottom: .8rem;
+    }
+    .cv-achievements-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      align-items: start;
+      width: 100%;
+    }
+    .cv-achievements-main,
+    .cv-achievements-correct {
+      display: grid;
+      gap: .6rem;
+      align-content: start;
+      min-width: 0;
+    }
+    #cv-achievements-content {
+      width: 100%;
+      max-width: none;
+    }
+    .cv-achievements-main .lb-row,
+    .cv-achievements-correct .lb-row {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .cv-achievements-right-title {
+      margin-bottom: .1rem;
+    }
+    .cv-stat-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: .5rem;
+    }
+    .cv-stat-card {
+      background: rgba(255,255,255,.06); border-radius: .8rem;
+      padding: .8rem 1rem; text-align: center;
+    }
+    .cv-stat-val {
+      font-family: 'Fredoka One', cursive; font-size: 1.5rem; color: var(--teal);
+    }
+    .cv-stat-label { font-size: .8rem; color: rgba(255,255,255,.5); }
+    .leaderboard-spotlight {
+      grid-area: spotlight;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+      min-width: 0;
+    }
+    .cv-slideshow-wrap {
+      position: relative;
+      width: min(100%, 560px);
+      min-height: 360px;
+      border-radius: .9rem;
+      overflow: hidden;
+      background: rgba(0, 0, 0, .45);
+      border: 1px solid rgba(255,255,255,.2);
+      box-shadow: 0 14px 35px rgba(0,0,0,.45);
+      display: none;
+      padding: 1rem;
+    }
+    .cv-slideshow-image {
+      width: 100%;
+      height: 100%;
+      max-height: 420px;
+      object-fit: contain;
+      display: block;
+      border-radius: .8rem;
+      background: rgba(255,255,255,.04);
+    }
+    .cv-slideshow-caption {
+      position: absolute;
+      right: .55rem;
+      bottom: .4rem;
+      background: rgba(0,0,0,.6);
+      border-radius: .5rem;
+      padding: .18rem .5rem;
+      font-size: .72rem;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: .02em;
+    }
+    .spotlight-actions {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+    .spotlight-actions .btn-next {
+      min-width: 260px;
+    }
+    @media (max-width: 1120px) {
+      .leaderboard-layout {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          'spotlight'
+          'overall'
+          'round'
+          'achievements';
+      }
+      .cv-achievements-split {
+        grid-template-columns: 1fr;
+      }
+      .cv-slideshow-wrap {
+        width: 100%;
+        min-height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+<div class="stars"></div>
+
+<!-- HOST LOGIN -->
+<div id="screen-host-login" style="
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  height:100vh; gap:1.5rem; text-align:center; padding:2rem;">
+  <h1 style="font-family:'Fredoka One',cursive;font-size:2.5rem;
+    background:linear-gradient(135deg,#FF6B9D,#C77DFF);
+    -webkit-background-clip:text;-webkit-text-fill-color:transparent">
+    🔒 Host Login
+  </h1>
+  <input id="hostPasswordInput" type="password"
+    placeholder="Adgangskode..."
+    style="background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.2);
+      border-radius:1rem;padding:1rem 1.2rem;font-size:1.2rem;
+      font-family:'Nunito',sans-serif;color:#fff;outline:none;
+      width:100%;max-width:320px;"
+    autocomplete="current-password" />
+  <div id="hostLoginError" style="color:#FF6B6B;font-size:.9rem;min-height:1.2em"></div>
+  <button id="btnHostLogin"
+    style="background:linear-gradient(135deg,#FF6B9D,#C77DFF);border:none;
+      border-radius:2rem;padding:1rem 2.5rem;font-size:1.2rem;
+      font-family:'Fredoka One',cursive;color:#fff;cursor:pointer;
+      box-shadow:0 8px 25px rgba(255,107,157,.4)">
+    Log ind ➡️
+  </button>
+</div>
+
+<!-- WAITING FOR REMOTE -->
+<div id="screen-waiting" style="
+  display:none; flex-direction:column; align-items:center; justify-content:center;
+  height:100vh; gap:2rem; text-align:center; padding:2rem;">
+  <h1 class="lobby-title">🎉 quiz!</h1>
+  <p style="color:rgba(255,255,255,.45);font-size:1rem;letter-spacing:.05em">Venter på remote&hellip;</p>
+</div>
+
+<!-- QUIZ APP (skjult indtil remote logger på) -->
+<div id="quiz-app" style="display:none">
+
+<!-- LOBBY -->
+<div id="screen-lobby">
+  <h1 class="lobby-title">🎉 quiz!</h1>
+  <div style="display:flex;gap:2rem;align-items:center;justify-content:center;flex-wrap:wrap">
+    <div id="qrcode" style="background:#fff;padding:12px;border-radius:12px;line-height:0"></div>
+    <div>
+      <p style="margin-bottom:.5rem;font-size:.9rem;color:rgba(255,255,255,.6)">Gæsterne går ind på:</p>
+      <div class="join-url" id="joinUrl">…</div>
+    </div>
+  </div>
+  <div class="player-counter">
+    <span id="playerCount">0</span> spillere klar
+  </div>
+  <div class="player-chips" id="playerChips"></div>
+  <button class="btn-start" id="btnStart">Start quiz! 🚀</button>
+</div>
+
+<!-- QUESTION -->
+<div id="screen-question">
+  <div class="q-header">
+    <span class="q-number" id="qNumber">Spørgsmål 1 / 5</span>
+    <span class="answer-progress" id="answerProgress">0 svar</span>
+    <span class="answer-timer" id="answerTimer">30.0s</span>
+  </div>
+  <div class="q-text" id="qText"></div>
+  <div class="stage-meta" id="stageMeta">Host præsenterer svarmuligheder…</div>
+  <div class="q-image-wrap" id="qImageWrap" style="display:none">
+    <img id="qImage" src="" alt="" />
+    <video id="qVideo" preload="metadata" playsinline controls></video>
+  </div>
+  <div class="answers-grid" id="answersGrid"></div>
+  <div class="correct-players" id="correctPlayers"></div>
+  <button class="btn-next hidden" id="btnReveal">Vis næste svar ➡️</button>
+  <button class="btn-next hidden" id="btnOpenAnswers">Klar - åbn svarvindue ✅</button>
+  <button class="btn-next hidden" id="btnCloseAnswers">Stop svarvindue ⏹️</button>
+  <button class="btn-next hidden" id="btnNext">Vis scoreboard 📊</button>
+</div>
+
+<!-- LEADERBOARD (between questions) — Cycle View -->
+<div id="screen-leaderboard">
+  <div class="cv-header">
+    <div class="cv-title" id="cvTitle">📊 Scoreboard</div>
+  </div>
+  <div class="leaderboard-layout" id="cycle-view-container">
+    <div class="leaderboard-panel overall-panel">
+      <div class="leaderboard-panel-title">📊 Samlet stilling</div>
+      <div class="lb-list" id="lbList"></div>
+    </div>
+
+    <div class="leaderboard-spotlight">
+      <div class="cv-slideshow-wrap" id="cvSlideshowWrap" aria-hidden="true">
+        <img class="cv-slideshow-image" id="cvSlideshowImage" src="" alt="" />
+        <div class="cv-slideshow-caption" id="cvSlideshowCaption">1 / 1</div>
+      </div>
+      <div class="spotlight-actions">
+        <button class="btn-next" id="btnNextFromLb">Næste spørgsmål ➡️</button>
+      </div>
+    </div>
+
+    <div class="leaderboard-panel round-panel">
+      <div class="leaderboard-panel-title">⚡ Denne runde</div>
+      <div class="lb-list" id="cv-round-list"></div>
+      <div class="cv-stat-grid" id="cv-stats-grid"></div>
+    </div>
+
+    <div class="leaderboard-panel achievements-panel">
+      <div class="leaderboard-panel-title">🏅 Præstationer</div>
+      <div class="lb-list" id="cv-achievements-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- FINAL -->
+<div id="screen-final">
+  <h1 class="confetti-text">🏆 Spillet er slut! 🏆</h1>
+  <div class="winner-card" id="winnerCard"></div>
+  <div class="lb-list" id="finalLbList" style="max-width:500px;width:100%"></div>
+</div>
+
+<script src="/host/state.js"></script>
+<script src="/host/cycle-view.js"></script>
+<script src="/host/slideshow.js"></script>
+<script src="/host/media.js"></script>
+<script src="/host/socket-handlers.js"></script>
+<script src="/host/app.js"></script>
+<script>
+  window.HostApp.init();
+</script>
+
+</div><!-- /quiz-app -->
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Quiz 🎉</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --pink:   #FF6B9D;
+      --purple: #C77DFF;
+      --yellow: #FFE66D;
+      --teal:   #4ECDC4;
+      --dark:   #1a1a2e;
+      --A: #FF6B6B;
+      --B: #4ECDC4;
+      --C: #FFE66D;
+      --D: #A8E6CF;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%; overflow: hidden;
+      font-family: 'Nunito', sans-serif;
+      background: var(--dark);
+      color: #fff;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at 30% 70%, #16213e, #0f0e17);
+      z-index: -1;
+    }
+
+    /* ── JOIN SCREEN ── */
+    #screen-join {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%; gap: 1.5rem; padding: 2rem; text-align: center;
+    }
+    .join-logo {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2.8rem;
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .join-sub { font-size: .95rem; color: rgba(255,255,255,.6); }
+
+    .name-input {
+      width: 100%; max-width: 320px;
+      background: rgba(255,255,255,.08);
+      border: 2px solid rgba(255,255,255,.2);
+      border-radius: 1rem; padding: 1rem 1.2rem;
+      font-size: 1.2rem; font-family: 'Nunito', sans-serif;
+      color: #fff; outline: none;
+      transition: border-color .2s;
+    }
+    .name-input:focus { border-color: var(--purple); }
+    .name-input::placeholder { color: rgba(255,255,255,.3); }
+
+    .btn-join {
+      width: 100%; max-width: 320px;
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      border: none; border-radius: 2rem;
+      padding: 1rem; font-size: 1.2rem;
+      font-family: 'Fredoka One', cursive;
+      color: #fff; cursor: pointer;
+      box-shadow: 0 8px 25px rgba(255,107,157,.4);
+      transition: transform .15s, box-shadow .15s;
+    }
+    .btn-join:active { transform: scale(.97); }
+
+    /* ── WAITING ── */
+    #screen-waiting {
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%; gap: 1.5rem; padding: 2rem; text-align: center;
+    }
+    .waiting-name {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2rem; color: var(--yellow);
+    }
+    .waiting-msg { font-size: 1rem; color: rgba(255,255,255,.6); }
+    .dot-loader { display: flex; gap: .5rem; justify-content: center; }
+    .dot-loader span {
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--purple);
+      animation: bounce 1.2s ease-in-out infinite;
+    }
+    .dot-loader span:nth-child(2) { animation-delay: .2s; background: var(--pink); }
+    .dot-loader span:nth-child(3) { animation-delay: .4s; background: var(--teal); }
+    @keyframes bounce {
+      0%,80%,100% { transform: translateY(0); }
+      40%          { transform: translateY(-12px); }
+    }
+    .player-count-badge {
+      background: rgba(255,255,255,.07);
+      border-radius: 2rem; padding: .5rem 1.2rem;
+      font-size: .9rem; color: var(--teal);
+    }
+
+    /* ── ANSWER BUTTONS ── */
+    #screen-answer {
+      display: none; flex-direction: column;
+      height: 100%; padding: 1.2rem 1rem; gap: .7rem;
+    }
+    .q-info {
+      text-align: center;
+      font-size: .85rem; color: rgba(255,255,255,.5);
+      font-weight: 700;
+    }
+    .q-timer {
+      text-align: center;
+      font-size: 1.3rem;
+      font-family: 'Fredoka One', cursive;
+      color: var(--yellow);
+      letter-spacing: .03em;
+    }
+    .answer-btn {
+      flex: 1;
+      border: none; border-radius: 1.2rem;
+      font-size: 1.3rem; font-family: 'Fredoka One', cursive;
+      color: #1a1a2e;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: .6rem;
+      transition: transform .12s, box-shadow .12s;
+      box-shadow: 0 4px 15px rgba(0,0,0,.3);
+    }
+    .answer-btn:active { transform: scale(.96); }
+    .answer-btn.A { background: var(--A); color: #fff; }
+    .answer-btn.B { background: var(--B); }
+    .answer-btn.C { background: var(--C); }
+    .answer-btn.D { background: var(--D); }
+    .answer-btn:disabled { opacity: .4; cursor: default; transform: none !important; }
+    .answer-btn[data-locked] { pointer-events: none; }
+    .answer-btn.selected { outline: 4px solid #fff; box-shadow: 0 0 25px rgba(255,255,255,.4); }
+    .shape-icon { font-size: 1.5rem; }
+
+    /* ── RESULT ── */
+    #screen-result {
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%; gap: 1.5rem; text-align: center; padding: 2rem;
+    }
+    .result-emoji { font-size: 5rem; animation: popIn .5s cubic-bezier(.34,1.56,.64,1); }
+    @keyframes popIn {
+      from { transform: scale(0); }
+      to   { transform: scale(1); }
+    }
+    .result-label {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2rem;
+    }
+    .result-points {
+      background: rgba(255,255,255,.08);
+      border-radius: 1rem; padding: .7rem 1.5rem;
+      font-size: 1.1rem; font-weight: 700; color: var(--yellow);
+    }
+    .result-waiting { font-size: .9rem; color: rgba(255,255,255,.5); margin-top: .5rem; }
+
+    /* ── LEADERBOARD ── */
+    #screen-leaderboard {
+      display: none; flex-direction: column;
+      height: 100%; padding: 1.5rem 1rem; gap: .8rem; overflow-y: auto;
+    }
+    .lb-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.8rem; text-align: center;
+      background: linear-gradient(135deg, var(--yellow), var(--pink));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .lb-row {
+      display: flex; align-items: center; gap: .8rem;
+      background: rgba(255,255,255,.06);
+      border-radius: .8rem; padding: .7rem 1rem;
+      animation: slideIn .3s ease both;
+      will-change: transform, opacity;
+    }
+    @keyframes slideIn {
+      from { transform: translateX(-30px); opacity: 0; }
+      to   { transform: translateX(0); opacity: 1; }
+    }
+    .lb-rank { font-size: 1.2rem; width: 1.8rem; text-align: center; }
+    .lb-name { flex: 1; font-weight: 700; }
+    .lb-score { font-family: 'Fredoka One', cursive; color: var(--yellow); }
+    .lb-you { border: 2px solid var(--teal) !important; }
+
+    /* ── FINAL ── */
+    #screen-final {
+      display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      height: 100%; gap: 1.2rem; text-align: center; padding: 2rem;
+      overflow-y: auto;
+    }
+    .final-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2rem; color: var(--yellow);
+    }
+    .final-your-score {
+      background: linear-gradient(135deg, var(--purple), var(--pink));
+      border-radius: 1.2rem; padding: 1rem 2rem;
+    }
+    .final-your-score .label { font-size: .85rem; opacity: .8; }
+    .final-your-score .score { font-family: 'Fredoka One', cursive; font-size: 2.2rem; }
+
+    /* ── CONNECTION BADGE ── */
+    #conn-badge {
+      position: fixed; top: .6rem; right: .7rem;
+      display: flex; align-items: center; gap: .35rem;
+      font-size: .75rem; color: rgba(255,255,255,.6);
+      background: rgba(0,0,0,.35); border-radius: 2rem;
+      padding: .25rem .65rem; z-index: 100;
+      transition: opacity .3s;
+    }
+    #conn-badge.hidden { opacity: 0; pointer-events: none; }
+    .conn-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #4ECDC4; transition: background .3s;
+    }
+    .conn-dot.disconnected { background: #FFE66D; animation: connBlink .8s ease-in-out infinite; }
+    @keyframes connBlink { 0%,100% { opacity: 1; } 50% { opacity: .2; } }
+
+    /* ── OPTIMISTIC PENDING STATE ── */
+    @keyframes pendingPulse {
+      0%,100% { opacity: 1; box-shadow: 0 4px 15px rgba(255,255,255,.15); }
+      50%      { opacity: .8; box-shadow: 0 4px 30px rgba(255,255,255,.4); }
+    }
+    .answer-btn.pending {
+      animation: pendingPulse .7s ease-in-out infinite !important;
+      opacity: 1 !important;
+      background: rgba(255,255,255,.2) !important;
+      color: #fff !important;
+      outline: 3px solid rgba(255,255,255,.55) !important;
+    }
+
+    /* ── ANALYTICS CHIPS ── */
+    .analytics-bar {
+      display: flex; gap: .6rem; flex-wrap: wrap; justify-content: center;
+    }
+    .analytics-chip {
+      background: rgba(255,255,255,.08);
+      border-radius: .8rem; padding: .4rem .9rem;
+      font-size: .85rem; font-weight: 700;
+    }
+    .analytics-chip .val { color: var(--teal); font-family: 'Fredoka One', cursive; }
+  </style>
+</head>
+<body>
+
+<!-- CONNECTION BADGE (synlig efter tilmelding) -->
+<div id="conn-badge" class="hidden">
+  <span class="conn-dot" id="connDot"></span>
+  <span id="connLabel">Forbundet</span>
+</div>
+
+<!-- JOIN -->
+<div id="screen-join">
+  <div class="join-logo">🎉 Quiz!</div>
+  <p class="join-sub">Skriv dit navn og spilkoden for at deltage</p>
+  <input class="name-input" id="nameInput" type="text"
+    placeholder="Dit navn..." maxlength="20" autocomplete="off" />
+  <input class="name-input" id="gameCodeInput" type="text"
+    placeholder="Spilkode..." maxlength="30" autocomplete="off" />
+  <div id="joinError" style="color:#FF6B6B;font-size:.9rem;min-height:1.2em"></div>
+  <button class="btn-join" id="btnJoin">Tilmeld! 🚀</button>
+</div>
+
+<!-- WAITING -->
+<div id="screen-waiting">
+  <div class="waiting-name" id="waitingName"></div>
+  <p class="waiting-msg">Du er tilmeldt! Vent på at quizzen starter.</p>
+  <div class="dot-loader"><span></span><span></span><span></span></div>
+  <div class="player-count-badge"><span id="waitingCount">?</span> spillere klar</div>
+</div>
+
+<!-- ANSWER BUTTONS -->
+<div id="screen-answer">
+  <div class="q-info" id="qInfo">Spørgsmål 1 / 5</div>
+  <div class="q-timer" id="qTimer">30.0s</div>
+  <button class="answer-btn A" data-index="0"><span class="shape-icon">▲</span> A</button>
+  <button class="answer-btn B" data-index="1"><span class="shape-icon">◆</span> B</button>
+  <button class="answer-btn C" data-index="2"><span class="shape-icon">●</span> C</button>
+  <button class="answer-btn D" data-index="3"><span class="shape-icon">■</span> D</button>
+</div>
+
+<!-- RESULT -->
+<div id="screen-result">
+  <div class="result-emoji" id="resultEmoji"></div>
+  <div class="result-label" id="resultLabel"></div>
+  <div class="result-points" id="resultPoints"></div>
+  <p class="result-waiting">Vent på næste spørgsmål…</p>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="screen-leaderboard">
+  <div class="lb-title">📊 Stilling</div>
+  <div id="lbRows"></div>
+</div>
+
+<!-- FINAL -->
+<div id="screen-final">
+  <div class="final-title">🏆 Spillet er slut!</div>
+  <div class="final-your-score">
+    <div class="label">Din score</div>
+    <div class="score" id="finalScore">0</div>
+  </div>
+  <div id="finalLbRows" style="width:100%"></div>
+  <div id="finalAnalytics" style="margin-top:.5rem;width:100%">
+    <div class="lb-title" style="font-size:1.1rem;margin-bottom:.4rem">&#x1F4C8; Din session</div>
+    <div class="analytics-bar" id="analyticsBar"></div>
+  </div>
+</div>
+
+<script src="/guest/session-storage.js"></script>
+<script src="/guest/analytics.js"></script>
+<script src="/guest/socket-handlers.js"></script>
+<script src="/guest/app.js"></script>
+<script>
+  window.GuestApp.init();
+</script>
+</body>
+</html>

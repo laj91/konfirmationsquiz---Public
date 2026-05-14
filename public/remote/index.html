@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Quiz Fjernbetjening</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet" />
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --pink:   #FF6B9D;
+      --purple: #C77DFF;
+      --yellow: #FFE66D;
+      --dark:   #1a1a2e;
+      --card:   #16213e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      font-family: 'Nunito', sans-serif;
+      background: var(--dark);
+      color: #fff;
+    }
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at 30% 70%, #16213e, #0f0e17);
+      z-index: -1;
+    }
+
+    /* ── LOGIN ── */
+    #screen-login {
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      min-height: 100%; gap: 1.2rem; padding: 2rem; text-align: center;
+    }
+    #screen-login h1 {
+      font-family: 'Fredoka One', cursive;
+      font-size: 2rem;
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+
+    /* ── REMOTE ── */
+    #screen-remote {
+      display: none; flex-direction: column;
+      align-items: center;
+      min-height: 100%; padding: 1.5rem; gap: 1.2rem;
+    }
+    .remote-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.6rem;
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .status-box {
+      background: var(--card);
+      border: 2px solid var(--purple);
+      border-radius: 1rem;
+      padding: 1rem 1.5rem;
+      text-align: center;
+      width: 100%; max-width: 360px;
+    }
+    .status-phase {
+      font-size: 1rem;
+      color: var(--yellow);
+      font-weight: 900;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      margin-bottom: .3rem;
+    }
+    .status-players {
+      font-size: .9rem;
+      color: rgba(255,255,255,.6);
+    }
+    .status-question {
+      font-size: .85rem;
+      color: rgba(255,255,255,.4);
+      margin-top: .2rem;
+    }
+    .btn-remote {
+      width: 100%; max-width: 360px;
+      border: none; border-radius: 1.4rem;
+      padding: 1.2rem; font-size: 1.3rem;
+      font-family: 'Fredoka One', cursive;
+      color: #fff; cursor: pointer;
+      transition: transform .1s, box-shadow .1s, opacity .2s;
+      box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    }
+    .btn-remote:active:not(:disabled) { transform: scale(.96); }
+    .btn-remote:disabled {
+      opacity: .3;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+    .btn-next    { background: linear-gradient(135deg, #FF6B9D, #C77DFF); }
+    .btn-open    { background: linear-gradient(135deg, #4ECDC4, #45B7D1); }
+    .btn-close   { background: linear-gradient(135deg, #FF6B6B, #FF8E53); }
+
+    /* shared input + error */
+    .txt-input {
+      width: 100%; max-width: 320px;
+      background: rgba(255,255,255,.08);
+      border: 2px solid rgba(255,255,255,.2);
+      border-radius: 1rem; padding: 1rem 1.2rem;
+      font-size: 1.1rem; font-family: 'Nunito', sans-serif;
+      color: #fff; outline: none;
+      transition: border-color .2s;
+    }
+    .txt-input:focus { border-color: var(--purple); }
+    .txt-input::placeholder { color: rgba(255,255,255,.3); }
+    .btn-primary {
+      width: 100%; max-width: 320px;
+      background: linear-gradient(135deg, var(--pink), var(--purple));
+      border: none; border-radius: 2rem;
+      padding: 1rem; font-size: 1.2rem;
+      font-family: 'Fredoka One', cursive;
+      color: #fff; cursor: pointer;
+      box-shadow: 0 8px 25px rgba(255,107,157,.4);
+    }
+    .error-msg { color: #FF6B6B; font-size: .9rem; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="screen-login">
+  <h1>🎮 Fjernbetjening</h1>
+  <p style="color:rgba(255,255,255,.6);font-size:.9rem">Log ind for at styre quizzen</p>
+  <input class="txt-input" id="passwordInput" type="password"
+    placeholder="Host adgangskode..." autocomplete="current-password" />
+  <div class="error-msg" id="loginError"></div>
+  <button class="btn-primary" id="btnLogin">Log ind ➡️</button>
+</div>
+
+<!-- REMOTE CONTROL -->
+<div id="screen-remote">
+  <div class="remote-title">🎮 Fjernbetjening</div>
+
+  <div class="status-box">
+    <div class="status-phase" id="statusPhase">–</div>
+    <div class="status-players" id="statusPlayers">0 spillere</div>
+    <div class="status-question" id="statusQuestion"></div>
+  </div>
+
+  <button class="btn-remote btn-next"  id="btnStart">Start quiz! 🚀</button>
+  <button class="btn-remote btn-next"  id="btnReveal">Vis næste svar ➡️</button>
+  <button class="btn-remote btn-open"  id="btnOpen">Åbn svarvindue ✅</button>
+  <button class="btn-remote btn-close" id="btnClose">Stop svarvindue ⏹️</button>
+  <button class="btn-remote btn-next"  id="btnNext">Næste spørgsmål ➡️</button>
+</div>
+
+<script src="/remote/auth.js"></script>
+<script src="/remote/state.js"></script>
+<script src="/remote/socket-handlers.js"></script>
+<script src="/remote/app.js"></script>
+<script>
+  window.RemoteApp.init();
+</script>
+</body>
+</html>
